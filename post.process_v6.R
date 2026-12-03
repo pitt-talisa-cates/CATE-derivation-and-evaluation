@@ -2,6 +2,11 @@
 
 # This function takes the cv_k datasets from oest.cv and post-processes for plotting
 #
+# NOTE (Dec 2026): for threshold="pooled"/"final-model", drop-low-first now starts at the
+# lowest score (all patients retained), so ratelist[[2]] is anchored at the full-sample ATE,
+# as for drop-high-first. Drop-high-first output is unchanged from the earlier version.
+#
+#
 # Arguments:
 # 1. cv.obj      : output from oest.cv
 # 2. stats       : summary statistics function(s) to use (via match.fun)
@@ -208,7 +213,8 @@ post.cv.fun <- function(cv.obj,
                      n.unique, "). Reducing scale to ", n.unique, "."))
       scale <- n.unique
     }
-    scores.q <- quantile(all.scores, prob=seq(0, 1, 1/scale)[-1])
+    scores.q.all <- quantile(all.scores, prob=seq(0, 1, 1/scale))
+    scores.q     <- scores.q.all[-1]
     
   } else if (threshold == "final-model") {
     n.unique <- length(unique(final.scores))
@@ -217,7 +223,8 @@ post.cv.fun <- function(cv.obj,
                      n.unique, "). Reducing scale to ", n.unique, "."))
       scale <- n.unique
     }
-    scores.q <- quantile(final.scores, prob=seq(0, 1, 1/scale)[-1])
+    scores.q.all <- quantile(final.scores, prob=seq(0, 1, 1/scale))
+    scores.q     <- scores.q.all[-1]
     
   } else {
     # fold-specific: cap scale at minimum fold size
@@ -228,7 +235,8 @@ post.cv.fun <- function(cv.obj,
                      " to avoid duplicate proportion points."))
       scale <- min.fold.n
     }
-    scores.q <- seq(1/scale, 1, 1/scale)
+    scores.q     <- seq(1/scale, 1, 1/scale)
+    scores.q.all <- NULL
   }
   
   # ---- Build summary lists ----
@@ -251,7 +259,10 @@ post.cv.fun <- function(cv.obj,
     for (dir in c(1,-1)) {
       
       ldat <- if (dir==1) summary.list.less else summary.list.greater
-      sq   <- if (dir==1) rev(scores.q) else scores.q
+      # Drop-low-first starts at the lowest score (all patients retained), so that
+      # element 1 is the full-sample ATE in both directions, as for drop-high-first.
+      sq   <- if (dir==1) rev(scores.q) else
+        if (threshold=="fold-specific") scores.q else scores.q.all[-length(scores.q.all)]
       
       # ---- Build outmat_ ----
       
